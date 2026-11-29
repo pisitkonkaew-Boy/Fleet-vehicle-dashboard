@@ -81,6 +81,11 @@
   window.fvSave = function (rows, info) {
     var prog = $('uploadProgress'), say = function (t) { if (prog) prog.textContent = t; };
     if (!window.FV_ADMIN) return;
+    if (window.__hubImport) {   /* มาจากศูนย์เติมไฟล์ของ Hub: เก็บไว้ก่อน บันทึกเมื่อ Hub สั่ง commit */
+      var P = window.__hubPending || { fresh: [], file: 0, added: 0, updated: 0 };
+      info = info || {}; P.rows = rows; P.fresh = P.fresh.concat(info.fresh || []); P.file += info.file || 0; P.added += info.added || 0; P.updated += info.updated || 0;
+      window.__hubPending = P; return;
+    }
     var ds = rows.map(function (r) { return r.departDate; }).filter(Boolean).sort();
     info = info || {};
     ask('ตรวจก่อนบันทึก', [
@@ -150,4 +155,27 @@
     });
   }
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
+  /* NIMEX Fleet Hub: รับไฟล์จาก "ศูนย์เติมไฟล์" ของ Hub — ใช้ตัวอ่านไฟล์และการบันทึกเดิมของหน้านี้ทั้งหมด ไม่มีสูตรใหม่
+     plan(files) = อ่านไฟล์แล้วคืนตัวอย่าง · commit() = บันทึกแบบเดียวกับปุ่ม "บันทึกลงระบบ" (ไม่โหลดหน้าใหม่) */
+  window.NX_IMPORT = { v: 1, accepts: ['NIMEX026001'],
+    ready: function () { return !!window.FV_ADMIN && Array.isArray(window.FV_ROWS) && typeof window.handleFileUpload === 'function' && !!window.XLSX && !!$('uploadProgress'); },
+    plan: async function (files) {
+      window.__hubImport = 1; window.__hubPending = null; var prog = $('uploadProgress'), errs = [];
+      for (var i = 0; i < files.length; i++) {
+        prog.textContent = '';
+        window.handleFileUpload({ target: { files: [files[i]] } });   /* ตัวอ่านเดิมของหน้า (อ่านทีละไฟล์) */
+        for (var t = 0; t < 600 && !/^(✅|❌)/.test(prog.textContent); t++) await new Promise(function (r) { setTimeout(r, 100); });
+        if (/^❌/.test(prog.textContent)) errs.push(files[i].name + ': ' + prog.textContent.replace(/^❌\s*/, ''));
+      }
+      var P = window.__hubPending, h = '';
+      if (P) { var ds = P.rows.map(function (r) { return r.departDate; }).filter(Boolean).sort();
+        h = '<p>ไฟล์นี้ ' + P.file.toLocaleString() + ' เที่ยว — ใหม่ ' + P.added.toLocaleString() + ' · ทับค่าเดิม ' + P.updated.toLocaleString() + '</p><p>รวมทั้งหมดหลังบันทึก ' + P.rows.length.toLocaleString() + ' เที่ยว</p><p>วันที่ปล่อยรถ ' + (ds[0] || '-') + ' ถึง ' + (ds[ds.length - 1] || '-') + '</p>'; }
+      if (errs.length) h += '<p class="badt">' + errs.map(function (e) { return e.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }).join('<br>') + '</p>';
+      return { ok: !!P, html: h };
+    },
+    commit: async function () {
+      var P = window.__hubPending; if (!P) return { ok: false, msg: 'ไม่มีข้อมูลให้บันทึก' };
+      try { var r = await save(P.rows, P.fresh, 'upload', function () {}); window.__hubPending = null; return { ok: true, msg: 'บันทึกแล้ว รวม ' + r.total.toLocaleString() + ' เที่ยว' }; }
+      catch (e) { return { ok: false, msg: 'บันทึกไม่สำเร็จ: ' + (e.message === 'denied' ? 'รหัสไม่ถูกต้อง' : e.message) }; }
+    } };
 })();
