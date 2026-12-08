@@ -7,7 +7,7 @@ const XS = {
   picked: new Set(['kpi', 'zone', 'dc', 'plate', 'daily']),   /* ดีสุด/แย่สุด ไม่ติ๊กไว้ก่อน */
   font: null, logo: null,
 };
-const C = { green: '#1e7d4f', navy: '#0a2a5e', navy2: '#123f8c', gold: '#d4af37', goldL: '#f0d57a', ink: '#0b1f3f', muted: '#55657f', line: '#dbe3f0', red: '#b8334a', blue: '#1d57b8', amber: '#b8860b', bg: '#f0f4f8' };
+const C = { green: '#1d57b8', navy: '#0a2a5e', navy2: '#123f8c', gold: '#d4af37', goldL: '#f0d57a', ink: '#0b1f3f', muted: '#55657f', line: '#dbe3f0', red: '#b8334a', blue: '#1d57b8', amber: '#b8860b', bg: '#f0f4f8' };
 const xe = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cut = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
@@ -389,6 +389,17 @@ async function xText() {
 }
 
 /* ── หน้าต่างแชร์และส่งออก ── */
+/* ผลราย DC (A4 แนวตั้ง): ใช้ xStats / filteredData / compareInfo เดิม ไม่คำนวณใหม่ · DC ≥ 20 เที่ยว */
+async function dcPageList(keys) {
+  await assets();
+  const ci = compareInfo, pd = prevData(), cur = [...byKey(filteredData, r => r.dc)].map(([dc, a]) => ({ dc, S: xStats(a) })).filter(o => o.S.n >= 20),
+    pm = pd ? new Map([...byKey(pd, r => r.dc)].map(([dc, a]) => [dc, xStats(a)])) : null, T = xStats(filteredData), PT = pd && pd.length ? xStats(pd) : null;
+  return keys.map(k => { const f = BW_MET[k][1], v = S => S && S.n ? f(S) : null;
+    return { file: 'DC-' + k.replace('bw_', ''), sys: 'Fleet Vehicle', kpi: { name: BW_MET[k][0], dim: fGroup || 'ทุกกลุ่ม', unit: '%', dec: 1, dir: -1 },
+      period: { th: 'ช่วงวันที่', label: ci ? rangeLabel(ci.cur.start, ci.cur.end) : '', prev: ci && ci.has ? rangeLabel(ci.prev.start, ci.prev.end) : '' }, total: { v: v(T), pv: PT ? v(PT) : null },
+      rows: cur.map(o => ({ name: dcName(o.dc), v: v(o.S), n: o.S.n, pv: pm && pm.has(o.dc) ? v(pm.get(o.dc)) : null })), unitN: 'เที่ยว', logo: XS.logo, fontCss: XS.font, note: 'เฉพาะ DC ที่มี ≥ 20 เที่ยว' }; });
+}
+function nxdcBox() { if (!window.NXDC) return; const h = document.querySelector('#xOv .x-btns'); if (h) NXDC.ui(h, { kpis: Object.keys(BW_MET).map(k => [k, BW_MET[k][0]]), build: dcPageList, save: saveBlob, stamp, say: m => { const x = document.getElementById('xMsg'); if (x) x.textContent = m; } }); }
 function openExport() {
   closePops();
   let ov = document.getElementById('xOv');
@@ -409,7 +420,7 @@ function openExport() {
     <p id="xMsg" role="status" style="font-size:13px;min-height:20px;margin-top:8px"></p>
     <textarea id="xText" hidden readonly rows="8" style="width:100%;font:13px var(--font-main);padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text)"></textarea>
     <div class="modal-actions"><button class="action-btn" type="button" onclick="closeExport()">ปิด</button></div></div>`;
-  ov.classList.add('open');
+  ov.classList.add('open'); nxdcBox();
   ov.querySelector('[data-x="excel"]').focus();
 }
 function closeExport() { const ov = document.getElementById('xOv'); if (ov) ov.classList.remove('open'); }
